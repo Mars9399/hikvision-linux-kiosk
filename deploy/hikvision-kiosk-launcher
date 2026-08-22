@@ -1,0 +1,28 @@
+#!/bin/sh
+set -eu
+
+XORG_BIN=$(command -v Xorg || true)
+XINIT_BIN=$(command -v xinit || true)
+if [ -z "$XINIT_BIN" ]; then
+    printf '%s\n' 'xinit executable not found.' >&2
+    exit 1
+fi
+if [ -z "$XORG_BIN" ]; then
+    for candidate in /usr/lib/xorg/Xorg /usr/libexec/Xorg; do
+        if [ -x "$candidate" ]; then
+            XORG_BIN=$candidate
+            break
+        fi
+    done
+fi
+if [ -z "$XORG_BIN" ]; then
+    printf '%s\n' 'Xorg executable not found.' >&2
+    exit 1
+fi
+
+# PAM/login can replace the unit's XDG_RUNTIME_DIR; restore the private runtime
+# directory created by systemd for this service before Qt starts.
+export XDG_RUNTIME_DIR=/run/hikvision-kiosk
+
+exec "$XINIT_BIN" /usr/local/libexec/hikvision-kiosk-session -- \
+    "$XORG_BIN" :0 -nolisten tcp -noreset -keeptty vt1

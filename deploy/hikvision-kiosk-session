@@ -1,0 +1,29 @@
+#!/bin/sh
+set -eu
+
+# The minimal kiosk has no desktop session to create a D-Bus user bus. Fcitx's
+# Qt input-method module uses that bus, so create one and re-enter this script.
+if [ "${HIKVISION_DBUS_WRAPPED:-0}" != 1 ] && command -v dbus-run-session >/dev/null 2>&1; then
+    # PAM may provide a stale bus address even though this kiosk has no user
+    # manager. Always replace it with a bus whose lifetime matches the kiosk.
+    unset DBUS_SESSION_BUS_ADDRESS
+    export HIKVISION_DBUS_WRAPPED=1
+    exec dbus-run-session -- "$0" "$@"
+fi
+
+# Prevent screen blanking/DPMS. Failures are harmless on minimal Xorg builds.
+/usr/bin/xset -dpms 2>/dev/null || true
+/usr/bin/xset s off 2>/dev/null || true
+/usr/bin/xset s noblank 2>/dev/null || true
+
+# Fcitx 5 provides Chinese input inside the Qt kiosk without requiring a
+# desktop environment. Ctrl+Space toggles between the US keyboard and Pinyin.
+export GTK_IM_MODULE=fcitx
+export QT_IM_MODULE=fcitx
+export XMODIFIERS=@im=fcitx
+if command -v fcitx5 >/dev/null 2>&1; then
+    fcitx5 --replace -d >>/var/log/hikvision-kiosk/sdk/fcitx5.log 2>&1 || true
+fi
+
+exec /usr/local/bin/hikvision-kiosk --config /etc/hikvision-kiosk/config.ini \
+    >>/var/log/hikvision-kiosk/sdk/session.log 2>&1

@@ -1,0 +1,31 @@
+[device]
+; NVR/DVR 地址和 SDK 服务端口（通常为 8000）；地址留空时可在主界面搜索设备。
+address=
+port=8000
+username=admin
+; 推荐通过 /etc/hikvision-kiosk/secret.env 的 HIKVISION_PASSWORD 提供密码。
+password=
+; 设备开启码流加密时填写验证码。推荐通过 HIKVISION_VERIFICATION_CODE 环境变量提供。
+verification_code=
+; NVR 通道号，以逗号分隔。数字通道起始编号依设备配置而异。
+channels=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16
+auto_channels=true
+; 0=主码流，1=子码流；多画面建议使用子码流。
+stream_type=1
+
+[sdk]
+path=/opt/hikvision/sdk/lib
+; 若 SDK 自带特定 OpenSSL 库，请填写包含完整文件名的绝对路径；留空则由 SDK 自动加载。
+crypto_path=
+ssl_path=
+
+[storage]
+data_path=/var/lib/hikvision-kiosk
+log_path=/var/log/hikvision-kiosk/sdk
+
+[ui]
+fullscreen=true
+auto_preview=true
+show_cursor=true
+; 默认启动画面数：1、4、9 或 16。
+default_layout=4

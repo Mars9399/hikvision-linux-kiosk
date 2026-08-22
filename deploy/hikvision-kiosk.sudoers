@@ -1,0 +1,2 @@
+Cmnd_Alias HIKVISION_KIOSK_POWER = /usr/local/libexec/hikvision-kiosk-power poweroff, /usr/local/libexec/hikvision-kiosk-power reboot
+hikvision-kiosk ALL=(root) NOPASSWD: HIKVISION_KIOSK_POWER

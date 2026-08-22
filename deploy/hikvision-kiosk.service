@@ -1,0 +1,47 @@
+[Unit]
+Description=Hikvision NVR kiosk client
+Documentation=file:///usr/local/share/doc/hikvision-kiosk/README.md
+Wants=network-online.target
+After=network-online.target systemd-user-sessions.service
+Conflicts=display-manager.service getty@tty1.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=hikvision-kiosk
+Group=hikvision-kiosk
+PAMName=login
+TTYPath=/dev/tty1
+StandardInput=tty
+StandardOutput=journal
+StandardError=journal
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+UtmpIdentifier=tty1
+Environment=XDG_RUNTIME_DIR=/run/hikvision-kiosk
+Environment=XDG_SESSION_TYPE=x11
+Environment=QT_QPA_PLATFORM=xcb
+Environment=HOME=/var/lib/hikvision-kiosk
+Environment=LD_LIBRARY_PATH=/opt/hikvision/sdk/lib:/opt/hikvision/sdk/lib64:/opt/hikvision/sdk/lib/HCNetSDKCom:/opt/hikvision/sadp/lib
+EnvironmentFile=-/etc/hikvision-kiosk/secret.env
+EnvironmentFile=-/etc/hikvision-kiosk/runtime.env
+RuntimeDirectory=hikvision-kiosk
+RuntimeDirectoryMode=0700
+WorkingDirectory=/var/lib/hikvision-kiosk
+ExecStart=/usr/local/libexec/hikvision-kiosk-launcher
+Restart=always
+RestartSec=5
+TimeoutStopSec=15
+KillMode=mixed
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/hikvision-kiosk /var/log/hikvision-kiosk /run/hikvision-kiosk
+# Permit explicitly mounted removable media for the user-invoked timeline export.
+# The '-' prefix keeps startup working when a distribution does not create one
+# of these conventional mount roots.
+ReadWritePaths=-/media -/run/media -/mnt
+
+[Install]
+WantedBy=multi-user.target
