@@ -6,6 +6,8 @@
 
 项目地址：[github.com/Mars9399/hikvision-linux-kiosk](https://github.com/Mars9399/hikvision-linux-kiosk)
 
+完整部署步骤见：[SSH 手工部署指南](docs/SSH_MANUAL_DEPLOYMENT.md)。
+
 ## 功能
 
 - SADP 局域网设备搜索，支持 IP、用户名、密码及码流验证码。
@@ -31,7 +33,7 @@
 ## Debian/Ubuntu 安装
 
 ```sh
-sudo apt install ./guiyi-hikvision-kiosk_1.0.1_amd64.deb
+sudo apt install ./guiyi-hikvision-kiosk_1.0.1_amd64.deb fonts-noto-cjk
 sudo hikvision-kiosk-install-sdk \
   --sdk-dir /path/to/extracted/HCNetSDK \
   --sadp-dir /path/to/extracted/SADP
@@ -75,7 +77,8 @@ Ubuntu 24.04：
 
 ```sh
 sudo apt install build-essential cmake ninja-build pkg-config \
-  qt6-base-dev libswscale-dev xinit xserver-xorg x11-xserver-utils sudo
+  qt6-base-dev libswscale-dev fonts-noto-cjk \
+  xinit xserver-xorg x11-xserver-utils sudo
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
   -DHIKVISION_SDK_ROOT=/path/to/HCNetSDK \
   -DHIKVISION_SADP_ROOT=/path/to/SADP

@@ -58,6 +58,8 @@ install -m 0644 "$PROJECT_DIR/deploy/fcitx5-profile" "$PACKAGE_ROOT/usr/local/sh
 install -m 0644 "$PROJECT_DIR/README.md" "$PROJECT_DIR/LICENSE" \
     "$PROJECT_DIR/THIRD_PARTY_NOTICES.md" "$PROJECT_DIR/CHANGELOG.md" \
     "$PACKAGE_ROOT/usr/local/share/doc/hikvision-kiosk/"
+install -m 0644 "$PROJECT_DIR/docs/SSH_MANUAL_DEPLOYMENT.md" \
+    "$PACKAGE_ROOT/usr/local/share/doc/hikvision-kiosk/SSH_MANUAL_DEPLOYMENT.md"
 
 cat > "$PACKAGE_ROOT/DEBIAN/control" <<EOF
 Package: $PACKAGE
@@ -66,7 +68,7 @@ Section: video
 Priority: optional
 Architecture: $ARCH
 Maintainer: Guiyi Technology
-Depends: libc6, libstdc++6, libqt6core6t64 | libqt6core6, libqt6gui6, libqt6widgets6, libswscale7, xinit, xserver-xorg-core, x11-xserver-utils, sudo
+Depends: libc6, libstdc++6, libqt6core6t64 | libqt6core6, libqt6gui6, libqt6widgets6, libswscale7, fonts-noto-cjk, xinit, xserver-xorg-core, x11-xserver-utils, sudo
 Recommends: fcitx5, fcitx5-chinese-addons, fcitx5-frontend-qt6
 Description: Full-screen Hikvision NVR/DVR Linux kiosk client
  Preview, search, playback, export and PTZ client for a dedicated X11 kiosk.

@@ -70,7 +70,8 @@ if [ "$INSTALL_DEPS" -eq 1 ]; then
         DEBIAN_FRONTEND=noninteractive apt-get install -y \
             build-essential cmake ninja-build pkg-config qt6-base-dev libswscale-dev \
             xinit xserver-xorg x11-xserver-utils sudo \
-            ca-certificates fcitx5 fcitx5-chinese-addons fcitx5-frontend-qt6
+            ca-certificates fonts-noto-cjk \
+            fcitx5 fcitx5-chinese-addons fcitx5-frontend-qt6
     elif command -v dnf >/dev/null 2>&1; then
         dnf install -y gcc-c++ cmake ninja-build pkgconf-pkg-config qt6-qtbase-devel \
             ffmpeg-free-devel xorg-x11-server-Xorg xorg-x11-xinit xset sudo
@@ -147,6 +148,8 @@ install -m 0644 "$PROJECT_DIR/deploy/hikvision-kiosk.service" /etc/systemd/syste
 install -o root -g root -m 0440 "$PROJECT_DIR/deploy/hikvision-kiosk.sudoers" /etc/sudoers.d/hikvision-kiosk
 visudo -cf /etc/sudoers.d/hikvision-kiosk
 install -m 0644 "$PROJECT_DIR/README.md" /usr/local/share/doc/hikvision-kiosk/README.md
+install -m 0644 "$PROJECT_DIR/docs/SSH_MANUAL_DEPLOYMENT.md" \
+    /usr/local/share/doc/hikvision-kiosk/SSH_MANUAL_DEPLOYMENT.md
 
 if [ ! -f /etc/hikvision-kiosk/secret.env ]; then
     install -m 0600 /dev/null /etc/hikvision-kiosk/secret.env
