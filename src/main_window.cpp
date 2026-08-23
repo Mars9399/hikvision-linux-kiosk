@@ -15,6 +15,7 @@
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDir>
+#include <QEventLoop>
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -459,11 +460,17 @@ void MainWindow::buildUi()
     auto *stopOne = button(QStringLiteral("停止"), controls);
     auto *snapshot = button(QStringLiteral("抓图"), controls);
     auto *keyFrame = button(QStringLiteral("刷新"), controls);
+    singleStreamButton_ = button(QStringLiteral("流畅子码流"), controls);
+    singleStreamButton_->setCheckable(true);
+    singleStreamButton_->setToolTip(
+        QStringLiteral("单画面预览时切换高清主码流或流畅子码流"));
+    singleStreamButton_->hide();
     row1->addWidget(liveAll);
     row1->addWidget(liveOne);
     row1->addWidget(stopOne);
     row1->addWidget(snapshot);
     row1->addWidget(keyFrame);
+    row1->addWidget(singleStreamButton_);
     row1->addSpacing(4);
 
     row1->addWidget(new QLabel(QStringLiteral("布局"), controls));
@@ -567,7 +574,16 @@ void MainWindow::buildUi()
 
     connect(liveAll, &QPushButton::clicked, this, &MainWindow::startAllLive);
     connect(layoutCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int) {
+        if (liveSingleMode_ && singleViewStreamType_ >= 0 &&
+            singleViewStreamType_ != config_.streamType) {
+            if (VideoPane *pane = activePane()) {
+                client_.stop(pane->channel());
+                pane->clearVideoFrame();
+            }
+        }
         liveSingleMode_ = false;
+        singleViewStreamType_ = config_.streamType;
+        updateSingleStreamButton();
         channelPage_ = 0;
         applyLayout(layoutCombo_->currentData().toInt());
     });
@@ -589,6 +605,8 @@ void MainWindow::buildUi()
     });
     connect(snapshot, &QPushButton::clicked, this, &MainWindow::takeSnapshot);
     connect(keyFrame, &QPushButton::clicked, this, &MainWindow::requestKeyFrame);
+    connect(singleStreamButton_, &QPushButton::clicked,
+            this, [this] { toggleSingleViewStream(); });
     connect(playback, &QPushButton::clicked, this, &MainWindow::startSelectedPlayback);
     connect(quickPlayback, &QPushButton::clicked, this, [this, quickPlaybackCombo] {
         startQuickPlayback(quickPlaybackCombo->currentData().toInt());
@@ -659,6 +677,7 @@ void MainWindow::applyLayout(int paneCount)
     const int first = channelPage_ * layoutCount_;
     const int last = std::min(first + layoutCount_, paneTotal);
     const int columns = std::max(1, static_cast<int>(std::ceil(std::sqrt(layoutCount_))));
+    const int frameIntervalMs = layoutCount_ == 1 ? 100 : 200;
 
     for (int i = 0; i < panes_.size(); ++i) {
         VideoPane *pane = panes_.at(i);
@@ -672,7 +691,7 @@ void MainWindow::applyLayout(int paneCount)
         gridLayout_->addWidget(pane, (i - first) / columns, (i - first) % columns);
         pane->show();
         pane->setRenderingVisible(true);
-        client_.setFramePublishing(pane->channel(), true);
+        client_.setFramePublishing(pane->channel(), true, frameIntervalMs);
     }
 
     if (activeIndex_ < first || activeIndex_ >= last) selectPane(panes_.at(first));
@@ -697,7 +716,16 @@ void MainWindow::applyLayout(int paneCount)
 
 void MainWindow::changeChannelPage(int delta)
 {
+    if (liveSingleMode_ && singleViewStreamType_ >= 0 &&
+        singleViewStreamType_ != config_.streamType) {
+        if (VideoPane *pane = activePane()) {
+            client_.stop(pane->channel());
+            pane->clearVideoFrame();
+        }
+    }
     liveSingleMode_ = false;
+    singleViewStreamType_ = config_.streamType;
+    updateSingleStreamButton();
     const int paneTotal = static_cast<int>(panes_.size());
     const int pageCount = std::max(1, (paneTotal + layoutCount_ - 1) / layoutCount_);
     channelPage_ = (channelPage_ + delta + pageCount) % pageCount;
@@ -747,7 +775,14 @@ void MainWindow::togglePaneSingleView(VideoPane *pane)
     if (!pane || playbackMode_) return;
     selectPane(pane);
     if (liveSingleMode_ && layoutCount_ == 1) {
+        if (singleViewStreamType_ >= 0 && singleViewStreamType_ != config_.streamType &&
+            client_.isLive(pane->channel())) {
+            client_.stop(pane->channel());
+            pane->clearVideoFrame();
+        }
         liveSingleMode_ = false;
+        singleViewStreamType_ = config_.streamType;
+        updateSingleStreamButton();
         {
             const QSignalBlocker blocker(layoutCombo_);
             const int index = layoutCombo_->findData(liveSingleReturnLayout_);
@@ -761,6 +796,7 @@ void MainWindow::togglePaneSingleView(VideoPane *pane)
     liveSingleReturnLayout_ = layoutCount_;
     liveSingleReturnPage_ = channelPage_;
     liveSingleMode_ = true;
+    singleViewStreamType_ = config_.streamType;
     {
         const QSignalBlocker blocker(layoutCombo_);
         const int index = layoutCombo_->findData(1);
@@ -768,6 +804,64 @@ void MainWindow::togglePaneSingleView(VideoPane *pane)
     }
     channelPage_ = activeIndex_;
     applyLayout(1);
+    updateSingleStreamButton();
+}
+
+void MainWindow::toggleSingleViewStream()
+{
+    VideoPane *pane = activePane();
+    if (!pane || !liveSingleMode_ || layoutCount_ != 1 || playbackMode_) {
+        updateSingleStreamButton();
+        return;
+    }
+
+    const int previousStreamType = singleViewStreamType_ == 0 ? 0 : 1;
+    const int targetStreamType = previousStreamType == 0 ? 1 : 0;
+    const QString targetName = targetStreamType == 0
+        ? QStringLiteral("高清主码流") : QStringLiteral("流畅子码流");
+
+    client_.stop(pane->channel());
+    pane->clearVideoFrame();
+    pane->setOverlayText(
+        QStringLiteral("通道 %1\n正在切换%2…").arg(pane->channel()).arg(targetName));
+
+    QString error;
+    if (client_.startLive(pane->channel(), pane->videoWindowId(), targetStreamType, &error)) {
+        singleViewStreamType_ = targetStreamType;
+        client_.setFramePublishing(pane->channel(), true, 100);
+        pane->setOverlayText({});
+        statusLabel_->setText(
+            QStringLiteral("通道 %1 当前使用%2").arg(pane->channel()).arg(targetName));
+        updateSingleStreamButton();
+        return;
+    }
+
+    QString fallbackError;
+    if (client_.startLive(pane->channel(), pane->videoWindowId(), previousStreamType,
+                          &fallbackError)) {
+        client_.setFramePublishing(pane->channel(), true, 100);
+        pane->setOverlayText({});
+    } else {
+        pane->setOverlayText(
+            QStringLiteral("通道 %1\n通道不可用或无信号").arg(pane->channel()));
+    }
+    singleViewStreamType_ = previousStreamType;
+    updateSingleStreamButton();
+    showError(error.isEmpty() ? QStringLiteral("切换码流失败") : error);
+}
+
+void MainWindow::updateSingleStreamButton()
+{
+    if (!singleStreamButton_) return;
+    const bool visible = liveSingleMode_ && layoutCount_ == 1 && !playbackMode_;
+    singleStreamButton_->setVisible(visible);
+    if (!visible) return;
+
+    const bool mainStream = singleViewStreamType_ == 0;
+    const QSignalBlocker blocker(singleStreamButton_);
+    singleStreamButton_->setChecked(mainStream);
+    singleStreamButton_->setText(mainStream
+        ? QStringLiteral("高清主码流") : QStringLiteral("流畅子码流"));
 }
 
 VideoPane *MainWindow::activePane() const
@@ -1136,16 +1230,21 @@ void MainWindow::startAllLive()
         return;
     }
     int active = 0;
+    const int frameIntervalMs = layoutCount_ == 1 ? 100 : 200;
+    const int liveStreamType = liveSingleMode_ && singleViewStreamType_ >= 0
+        ? singleViewStreamType_ : config_.streamType;
     for (VideoPane *pane : panes_) {
         if (!pane->isVisible()) continue;
         if (client_.isLive(pane->channel())) {
+            client_.setFramePublishing(pane->channel(), true, frameIntervalMs);
             ++active;
             continue;
         }
         QString error;
         pane->clearVideoFrame();
         pane->setOverlayText(QStringLiteral("通道 %1\n正在连接…").arg(pane->channel()));
-        if (client_.startLive(pane->channel(), pane->videoWindowId(), config_.streamType, &error)) {
+        if (client_.startLive(pane->channel(), pane->videoWindowId(), liveStreamType, &error)) {
+            client_.setFramePublishing(pane->channel(), true, frameIntervalMs);
             pane->setOverlayText({});
             ++active;
         } else {
@@ -1155,6 +1254,10 @@ void MainWindow::startAllLive()
             statusLabel_->setText(
                 QStringLiteral("通道 %1 不可用或无信号").arg(pane->channel()));
         }
+        // A recorder with many channels may take longer than the watchdog
+        // interval to start in aggregate. Keep timers and frame delivery alive
+        // between channels without accepting layout-changing user input.
+        QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents, 5);
     }
     if (active > 0) {
         statusLabel_->setText(QStringLiteral("当前布局正在实时预览（%1 路）").arg(active));
@@ -1171,13 +1274,17 @@ void MainWindow::startSelectedLive()
     if (!pane) return;
     pane->clearVideoFrame();
     QString error;
-    if (!client_.startLive(pane->channel(), pane->videoWindowId(), config_.streamType, &error)) {
+    const int liveStreamType = liveSingleMode_ && singleViewStreamType_ >= 0
+        ? singleViewStreamType_ : config_.streamType;
+    if (!client_.startLive(pane->channel(), pane->videoWindowId(), liveStreamType, &error)) {
         qWarning().noquote() << error;
         pane->setOverlayText(
             QStringLiteral("通道 %1\n通道不可用或无信号").arg(pane->channel()));
         statusLabel_->setText(
             QStringLiteral("通道 %1 不可用或无信号").arg(pane->channel()));
     } else {
+        client_.setFramePublishing(pane->channel(), true,
+                                   layoutCount_ == 1 ? 100 : 200);
         pane->setOverlayText({});
         statusLabel_->setText(QStringLiteral("通道 %1 正在实时预览").arg(pane->channel()));
     }
@@ -1242,6 +1349,8 @@ void MainWindow::enterPlaybackMode(VideoPane *pane)
     }
     selectPane(pane);
     playbackMode_ = true;
+    singleViewStreamType_ = config_.streamType;
+    updateSingleStreamButton();
     layoutCombo_->setEnabled(false);
     pauseButton_->setEnabled(true);
     resumeButton_->setEnabled(true);
@@ -1292,6 +1401,7 @@ void MainWindow::leavePlaybackMode()
     }
     channelPage_ = previousChannelPage_;
     applyLayout(previousLayoutCount_);
+    updateSingleStreamButton();
 }
 
 void MainWindow::updatePlaybackTimeline()

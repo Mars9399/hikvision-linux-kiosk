@@ -1,6 +1,16 @@
 #!/bin/sh
 set -eu
 
+# xinit launches both Xorg and the kiosk session. Xorg can emit its own
+# sd_notify READY message, which must not start the application's watchdog.
+# Carry the socket under a private name until the session exposes it only to
+# the actual kiosk client.
+if [ -n "${NOTIFY_SOCKET:-}" ] && [ -z "${HIKVISION_SYSTEMD_NOTIFY_SOCKET:-}" ]; then
+    HIKVISION_SYSTEMD_NOTIFY_SOCKET=$NOTIFY_SOCKET
+    export HIKVISION_SYSTEMD_NOTIFY_SOCKET
+fi
+unset NOTIFY_SOCKET
+
 XORG_BIN=$(command -v Xorg || true)
 XINIT_BIN=$(command -v xinit || true)
 if [ -z "$XINIT_BIN" ]; then

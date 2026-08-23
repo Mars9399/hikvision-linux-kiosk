@@ -13,11 +13,15 @@ extern "C" {
 #include <QDebug>
 #include <QFile>
 #include <QFileInfo>
+#include <QMetaObject>
+#include <QPointer>
 #include <QTimer>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstring>
+#include <memory>
 #include <mutex>
 #include <thread>
 
@@ -144,6 +148,13 @@ DWORD ptzCommand(HikvisionClient::PtzAction action)
     return 0;
 }
 
+struct FrameMailbox {
+    std::mutex mutex;
+    QImage latestFrame;
+    bool deliveryQueued = false;
+    bool active = true;
+};
+
 struct DecoderContext {
     DecoderContext(HikvisionClient *owner, int sourceChannel, PLAYM4_HWND targetWindow,
                    QByteArray aesKey, std::atomic<bool> *promptSent, bool realTime)
@@ -161,8 +172,10 @@ struct DecoderContext {
     QByteArray secretKey;
     std::atomic<bool> *verificationPromptSent = nullptr;
     std::mutex decoderMutex;
+    std::shared_ptr<FrameMailbox> frameMailbox = std::make_shared<FrameMailbox>();
     SwsContext *scaler = nullptr;
     std::atomic<qint64> lastPublishedMs{0};
+    std::atomic<int> frameIntervalMs{200};
     std::atomic<unsigned int> streamPackets{0};
     std::atomic<unsigned int> inputFailures{0};
     std::atomic<bool> encryptionWarningSent{false};
@@ -172,6 +185,51 @@ struct DecoderContext {
     bool realTimeStream = true;
     bool playbackPaused = false;
 };
+
+void publishLatestFrame(DecoderContext *context, QImage frame)
+{
+    if (!context || !context->client || frame.isNull()) return;
+
+    const std::shared_ptr<FrameMailbox> mailbox = context->frameMailbox;
+    bool scheduleDelivery = false;
+    {
+        const std::lock_guard<std::mutex> lock(mailbox->mutex);
+        if (!mailbox->active) return;
+        mailbox->latestFrame = std::move(frame);
+        if (!mailbox->deliveryQueued) {
+            mailbox->deliveryQueued = true;
+            scheduleDelivery = true;
+        }
+    }
+    if (!scheduleDelivery) return;
+
+    QPointer<HikvisionClient> client(context->client);
+    const int channel = context->channel;
+    const bool queued = QMetaObject::invokeMethod(
+        context->client,
+        [client, mailbox, channel] {
+            QImage newest;
+            {
+                const std::lock_guard<std::mutex> lock(mailbox->mutex);
+                if (!mailbox->active) {
+                    mailbox->latestFrame = {};
+                    mailbox->deliveryQueued = false;
+                    return;
+                }
+                newest = std::move(mailbox->latestFrame);
+                mailbox->deliveryQueued = false;
+            }
+            if (client && !newest.isNull()) {
+                Q_EMIT client->videoFrame(channel, std::move(newest));
+            }
+        },
+        Qt::QueuedConnection);
+    if (!queued) {
+        const std::lock_guard<std::mutex> lock(mailbox->mutex);
+        mailbox->deliveryQueued = false;
+        mailbox->latestFrame = {};
+    }
+}
 
 QByteArray normalizedAesKey(QByteArray key)
 {
@@ -195,7 +253,7 @@ void CALLBACK decodedFrameCallback(int, char *buffer, int size, FRAME_INFO *info
 
     const qint64 now = std::chrono::duration_cast<std::chrono::milliseconds>(
                            std::chrono::steady_clock::now().time_since_epoch()).count();
-    const qint64 interval = context->realTimeStream ? 150 : 100;
+    const qint64 interval = context->frameIntervalMs.load(std::memory_order_relaxed);
     qint64 previous = context->lastPublishedMs.load(std::memory_order_relaxed);
     if (now - previous < interval ||
         !context->lastPublishedMs.compare_exchange_strong(previous, now,
@@ -227,7 +285,7 @@ void CALLBACK decodedFrameCallback(int, char *buffer, int size, FRAME_INFO *info
                   destination, destinationLines) <= 0) {
         return;
     }
-    Q_EMIT context->client->videoFrame(context->channel, frame);
+    publishLatestFrame(context, std::move(frame));
 }
 
 void reportDecoderError(DecoderContext *context, const QString &operation, int port)
@@ -402,6 +460,12 @@ void destroyDecoder(void *opaque)
 {
     auto *context = static_cast<DecoderContext *>(opaque);
     if (!context) return;
+    context->renderStopped.store(true, std::memory_order_relaxed);
+    {
+        const std::lock_guard<std::mutex> lock(context->frameMailbox->mutex);
+        context->frameMailbox->active = false;
+        context->frameMailbox->latestFrame = {};
+    }
     {
         const std::lock_guard<std::mutex> lock(context->decoderMutex);
         if (context->ownsPort && context->port >= 0) {
@@ -675,6 +739,7 @@ bool HikvisionClient::startPlayback(int channel, quintptr windowId, const QDateT
     Session &current = session(channel);
     auto *decoder = new DecoderContext(this, channel, static_cast<PLAYM4_HWND>(windowId),
                                        normalizedAesKey(streamKey_), &verificationPromptSent_, false);
+    decoder->frameIntervalMs.store(100, std::memory_order_relaxed);
     current.decoder = decoder;
     current.playbackHandle = NET_DVR_PlayBackByTime_V40(userId_, &vod);
     if (current.playbackHandle < 0) {
@@ -734,12 +799,18 @@ bool HikvisionClient::isLive(int channel) const
     return it != sessions_.cend() && it->liveHandle >= 0;
 }
 
-void HikvisionClient::setFramePublishing(int channel, bool enabled)
+void HikvisionClient::setFramePublishing(int channel, bool enabled, int intervalMs)
 {
     const auto it = sessions_.find(channel);
     if (it == sessions_.end()) return;
     if (auto *decoder = static_cast<DecoderContext *>(it->decoder)) {
         decoder->publishFrames.store(enabled, std::memory_order_relaxed);
+        decoder->frameIntervalMs.store(std::clamp(intervalMs, 50, 1000),
+                                       std::memory_order_relaxed);
+        if (!enabled) {
+            const std::lock_guard<std::mutex> lock(decoder->frameMailbox->mutex);
+            decoder->frameMailbox->latestFrame = {};
+        }
     }
 }
 

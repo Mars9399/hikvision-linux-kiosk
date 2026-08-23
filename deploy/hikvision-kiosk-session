@@ -1,6 +1,16 @@
 #!/bin/sh
 set -eu
 
+# The service must accept watchdog notifications from the xinit child process,
+# but desktop helpers in the same cgroup may also speak sd_notify. Preserve the
+# socket privately and expose it only to the kiosk client so a portal cannot
+# send READY before recorder preview warm-up has completed.
+if [ -n "${NOTIFY_SOCKET:-}" ] && [ -z "${HIKVISION_SYSTEMD_NOTIFY_SOCKET:-}" ]; then
+    HIKVISION_SYSTEMD_NOTIFY_SOCKET=$NOTIFY_SOCKET
+    export HIKVISION_SYSTEMD_NOTIFY_SOCKET
+fi
+unset NOTIFY_SOCKET
+
 # The minimal kiosk has no desktop session to create a D-Bus user bus. Fcitx's
 # Qt input-method module uses that bus, so create one and re-enter this script.
 if [ "${HIKVISION_DBUS_WRAPPED:-0}" != 1 ] && command -v dbus-run-session >/dev/null 2>&1; then
@@ -23,6 +33,12 @@ export QT_IM_MODULE=fcitx
 export XMODIFIERS=@im=fcitx
 if command -v fcitx5 >/dev/null 2>&1; then
     fcitx5 --replace -d >>/var/log/hikvision-kiosk/sdk/fcitx5.log 2>&1 || true
+fi
+
+if [ -n "${HIKVISION_SYSTEMD_NOTIFY_SOCKET:-}" ]; then
+    NOTIFY_SOCKET=$HIKVISION_SYSTEMD_NOTIFY_SOCKET
+    export NOTIFY_SOCKET
+    unset HIKVISION_SYSTEMD_NOTIFY_SOCKET
 fi
 
 exec /usr/local/bin/hikvision-kiosk --config /etc/hikvision-kiosk/config.ini \

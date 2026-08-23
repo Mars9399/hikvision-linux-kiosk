@@ -29,7 +29,7 @@ public:
     bool startPlayback(int channel, quintptr windowId, const QDateTime &from,
                        const QDateTime &to, QString *error);
     void stop(int channel);
-    void setFramePublishing(int channel, bool enabled);
+    void setFramePublishing(int channel, bool enabled, int intervalMs = 200);
     bool playbackCommand(int channel, unsigned int command, QString *error);
     bool seekPlayback(int channel, const QDateTime &time, QString *error);
     QDateTime playbackDateTime(int channel) const;

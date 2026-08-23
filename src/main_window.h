@@ -35,6 +35,8 @@ private:
     void setFullscreenMode(bool enabled);
     void selectPane(VideoPane *pane);
     void togglePaneSingleView(VideoPane *pane);
+    void toggleSingleViewStream();
+    void updateSingleStreamButton();
     VideoPane *activePane() const;
     void showError(const QString &message);
     void attemptLogin();
@@ -83,6 +85,7 @@ private:
     QComboBox *playbackSpeedCombo_ = nullptr;
     QPushButton *pauseButton_ = nullptr;
     QPushButton *resumeButton_ = nullptr;
+    QPushButton *singleStreamButton_ = nullptr;
     QLabel *pageLabel_ = nullptr;
     QLabel *statusLabel_ = nullptr;
     QLabel *titleLabel_ = nullptr;
@@ -112,6 +115,7 @@ private:
     int previousChannelPage_ = 0;
     int liveSingleReturnLayout_ = 4;
     int liveSingleReturnPage_ = 0;
+    int singleViewStreamType_ = -1;
     int aspectRefreshIndex_ = 0;
     int pendingSeekSeconds_ = -1;
     quint64 previousRxBytes_ = 0;
