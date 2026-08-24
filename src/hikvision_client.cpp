@@ -934,11 +934,11 @@ bool HikvisionClient::refreshChannelDisplayAspect(int channel, int streamType, Q
     if (displayAspect.isValid() && displayAspects_.value(aspectKey) != displayAspect) {
         displayAspects_.insert(aspectKey, displayAspect);
         Q_EMIT channelDisplayAspectChanged(channel, displayAspect);
+        qInfo() << "Channel aspect changed" << channel << "stream" << streamType
+                << "main code" << mainCode << mainAspect
+                << "selected code" << selectedCode << selectedAspect
+                << "display" << displayAspect;
     }
-    qInfo() << "Channel aspect" << channel << "stream" << streamType
-            << "main code" << mainCode << mainAspect
-            << "selected code" << selectedCode << selectedAspect
-            << "display" << displayAspect;
     return displayAspect.isValid();
 }
 
@@ -1144,6 +1144,12 @@ void HikvisionClient::exceptionCallback(quint32 type, qint32 userId, qint32 hand
         eventName = QStringLiteral("设备重新连接");
     } else if (type == EXCEPTION_PLAYBACK) {
         eventName = QStringLiteral("回放链路异常");
+    } else if (type == PREVIEW_RECONNECTSUCCESS) {
+        eventName = QStringLiteral("预览连接已恢复");
+    } else if (type == ALARM_RECONNECTSUCCESS) {
+        eventName = QStringLiteral("报警连接已恢复");
+    } else if (type == RESUME_EXCHANGE) {
+        eventName = QStringLiteral("设备交互已恢复");
     } else {
         eventName = QStringLiteral("SDK 事件");
     }

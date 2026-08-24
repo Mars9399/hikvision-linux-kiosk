@@ -50,8 +50,14 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <climits>
 #include <cmath>
 #include <utility>
+
+#include <arpa/inet.h>
+#include <ifaddrs.h>
+#include <net/if.h>
+#include <netinet/in.h>
 
 namespace {
 QPushButton *button(const QString &text, QWidget *parent)
@@ -72,6 +78,50 @@ QString trafficRate(double bytesPerSecond)
         return QStringLiteral("%1 KB/s").arg(bytesPerSecond / 1024.0, 0, 'f', 0);
     }
     return QStringLiteral("%1 B/s").arg(bytesPerSecond, 0, 'f', 0);
+}
+
+QString primaryIpv4Address()
+{
+    QByteArray preferredInterface;
+    int preferredMetric = INT_MAX;
+    QFile routeFile(QStringLiteral("/proc/net/route"));
+    if (routeFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        const QList<QByteArray> lines = routeFile.readAll().split('\n');
+        for (const QByteArray &line : lines) {
+            const QList<QByteArray> fields = line.simplified().split(' ');
+            if (fields.size() < 8 || fields.at(1) != QByteArray("00000000")) continue;
+            bool flagsOk = false;
+            bool metricOk = false;
+            const uint flags = fields.at(3).toUInt(&flagsOk, 16);
+            const int metric = fields.at(6).toInt(&metricOk);
+            if (!flagsOk || !(flags & 0x1U) || !metricOk || metric >= preferredMetric) continue;
+            preferredInterface = fields.at(0);
+            preferredMetric = metric;
+        }
+    }
+
+    ifaddrs *interfaces = nullptr;
+    if (getifaddrs(&interfaces) != 0) return QStringLiteral("--");
+    QString fallback;
+    QString preferred;
+    for (const ifaddrs *entry = interfaces; entry; entry = entry->ifa_next) {
+        if (!entry->ifa_addr || entry->ifa_addr->sa_family != AF_INET ||
+            !(entry->ifa_flags & IFF_UP) || (entry->ifa_flags & IFF_LOOPBACK)) {
+            continue;
+        }
+        const auto *address = reinterpret_cast<const sockaddr_in *>(entry->ifa_addr);
+        char buffer[INET_ADDRSTRLEN]{};
+        if (!inet_ntop(AF_INET, &address->sin_addr, buffer, sizeof(buffer))) continue;
+        const QString value = QString::fromLatin1(buffer);
+        if (fallback.isEmpty()) fallback = value;
+        if (!preferredInterface.isEmpty() && preferredInterface == QByteArray(entry->ifa_name)) {
+            preferred = value;
+            break;
+        }
+    }
+    freeifaddrs(interfaces);
+    if (!preferred.isEmpty()) return preferred;
+    return fallback.isEmpty() ? QStringLiteral("--") : fallback;
 }
 
 class CompactDateTimeEdit final : public QDateTimeEdit {
@@ -550,9 +600,10 @@ void MainWindow::buildUi()
     row2->addWidget(cycleCheck);
     row2->addWidget(cycleInterval);
     row2->addStretch();
-    networkRateLabel_ = new QLabel(QStringLiteral("↓ 0 B/s  ↑ 0 B/s"), controls);
-    networkRateLabel_->setFixedWidth(210);
+    networkRateLabel_ = new QLabel(QStringLiteral("IP --   ↓ 0 B/s  ↑ 0 B/s"), controls);
+    networkRateLabel_->setFixedWidth(360);
     networkRateLabel_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    networkRateLabel_->setToolTip(QStringLiteral("本机默认路由IPv4地址及实时网络流量"));
     row2->addWidget(networkRateLabel_);
     row2->addSpacing(10);
     row2->addWidget(new QLabel(QStringLiteral("云台"), controls));
@@ -1210,13 +1261,17 @@ void MainWindow::sampleNetworkTraffic()
         if (txOk) txBytes += tx;
     }
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
-    if (networkRateLabel_ && previousNetworkSampleMs_ > 0 && now > previousNetworkSampleMs_ &&
-        rxBytes >= previousRxBytes_ && txBytes >= previousTxBytes_) {
-        const double seconds = (now - previousNetworkSampleMs_) / 1000.0;
-        networkRateLabel_->setText(
-            QStringLiteral("↓ %1  ↑ %2")
-                .arg(trafficRate((rxBytes - previousRxBytes_) / seconds),
-                     trafficRate((txBytes - previousTxBytes_) / seconds)));
+    if (networkRateLabel_) {
+        QString rxRate = QStringLiteral("0 B/s");
+        QString txRate = QStringLiteral("0 B/s");
+        if (previousNetworkSampleMs_ > 0 && now > previousNetworkSampleMs_ &&
+            rxBytes >= previousRxBytes_ && txBytes >= previousTxBytes_) {
+            const double seconds = (now - previousNetworkSampleMs_) / 1000.0;
+            rxRate = trafficRate((rxBytes - previousRxBytes_) / seconds);
+            txRate = trafficRate((txBytes - previousTxBytes_) / seconds);
+        }
+        networkRateLabel_->setText(QStringLiteral("IP %1   ↓ %2  ↑ %3")
+                                       .arg(primaryIpv4Address(), rxRate, txRate));
     }
     previousRxBytes_ = rxBytes;
     previousTxBytes_ = txBytes;

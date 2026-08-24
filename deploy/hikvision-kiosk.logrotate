@@ -1,0 +1,11 @@
+/var/log/hikvision-kiosk/sdk/*.log {
+    daily
+    maxsize 25M
+    rotate 14
+    compress
+    delaycompress
+    missingok
+    notifempty
+    copytruncate
+    su hikvision-kiosk hikvision-kiosk
+}

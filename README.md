@@ -2,7 +2,7 @@
 
 面向 x86_64 专用监控电脑的全屏客户端，可连接海康威视 NVR/DVR，完成实时预览、录像机端回放和常用操作。程序不在本机录像，可由 systemd 在 Linux 核心启动后直接进入监控界面，无需桌面环境。
 
-> 当前版本：1.0.1。推荐部署在 Ubuntu 24.04 LTS x86_64 + Xorg。本项目不是海康威视官方产品。
+> 当前版本：1.0.3。推荐部署在 Ubuntu 24.04 LTS x86_64 + Xorg。本项目不是海康威视官方产品。
 
 项目地址：[github.com/Mars9399/hikvision-linux-kiosk](https://github.com/Mars9399/hikvision-linux-kiosk)
 
@@ -33,7 +33,7 @@
 ## Debian/Ubuntu 安装
 
 ```sh
-sudo apt install ./guiyi-hikvision-kiosk_1.0.1_amd64.deb fonts-noto-cjk
+sudo apt install ./guiyi-hikvision-kiosk_1.0.3_amd64.deb fonts-noto-cjk
 sudo hikvision-kiosk-install-sdk \
   --sdk-dir /path/to/extracted/HCNetSDK \
   --sadp-dir /path/to/extracted/SADP
@@ -70,6 +70,19 @@ sudo reboot
 ```
 
 中文输入使用 `Ctrl+Space` 开启或关闭，默认输入法为拼音。
+
+旧款 Intel 核显若在长期多路预览时出现整机硬锁，可先启用随包提供的可回退软件解码配置：
+
+```sh
+sudo cp /usr/local/share/hikvision-kiosk/stability/runtime-software-decode.env \
+  /etc/hikvision-kiosk/runtime.env
+sudo systemctl restart hikvision-kiosk
+```
+
+该配置只禁用海康播放库的 VAAPI 解码探测，不禁用 Xorg 的正常 i915 显示驱动。
+支持 Intel TCO 的机器还可从同一 `stability` 目录安装硬件看门狗示例。Ubuntu可能默认
+阻止该驱动自动加载，因此示例使用开机服务显式加载；启用前必须先手工加载并确认
+`/dev/watchdog0` 的身份为 `iTCO_wdt`。
 
 ## 源码构建
 

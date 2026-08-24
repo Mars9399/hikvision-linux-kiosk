@@ -1,0 +1,3 @@
+# Enable sysstat's periodic sar collection for post-mortem CPU, memory, disk,
+# load and network analysis.
+ENABLED="true"

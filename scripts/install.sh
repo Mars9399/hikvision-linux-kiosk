@@ -70,11 +70,12 @@ if [ "$INSTALL_DEPS" -eq 1 ]; then
         DEBIAN_FRONTEND=noninteractive apt-get install -y \
             build-essential cmake ninja-build pkg-config qt6-base-dev libswscale-dev \
             xinit xserver-xorg x11-xserver-utils sudo \
+            logrotate \
             ca-certificates fonts-noto-cjk \
             fcitx5 fcitx5-chinese-addons fcitx5-frontend-qt6
     elif command -v dnf >/dev/null 2>&1; then
         dnf install -y gcc-c++ cmake ninja-build pkgconf-pkg-config qt6-qtbase-devel \
-            ffmpeg-free-devel xorg-x11-server-Xorg xorg-x11-xinit xset sudo
+            ffmpeg-free-devel xorg-x11-server-Xorg xorg-x11-xinit xset sudo logrotate
     else
         printf '%s\n' 'Unsupported package manager; install CMake, C++17, Qt6 Widgets, Xorg, xinit and xset manually.' >&2
         exit 1
@@ -139,13 +140,23 @@ fi
 install -d -o hikvision-kiosk -g hikvision-kiosk -m 0750 /var/log/hikvision-kiosk
 install -d -o hikvision-kiosk -g hikvision-kiosk -m 0750 /var/log/hikvision-kiosk/sdk
 install -d -o root -g hikvision-kiosk -m 0750 /etc/hikvision-kiosk
+install -d -o root -g root -m 0755 /etc/logrotate.d
 install -o root -g hikvision-kiosk -m 0640 "$CONFIG_SOURCE" /etc/hikvision-kiosk/config.ini
-install -d -m 0755 /usr/local/libexec /usr/local/share/doc/hikvision-kiosk
+install -d -m 0755 /usr/local/libexec /usr/local/share/doc/hikvision-kiosk \
+    /usr/local/share/hikvision-kiosk/stability
 install -m 0755 "$PROJECT_DIR/deploy/hikvision-kiosk-session" /usr/local/libexec/hikvision-kiosk-session
 install -m 0755 "$PROJECT_DIR/deploy/hikvision-kiosk-launcher" /usr/local/libexec/hikvision-kiosk-launcher
 install -o root -g root -m 0755 "$PROJECT_DIR/deploy/hikvision-kiosk-power" /usr/local/libexec/hikvision-kiosk-power
 install -m 0644 "$PROJECT_DIR/deploy/hikvision-kiosk.service" /etc/systemd/system/hikvision-kiosk.service
 install -o root -g root -m 0440 "$PROJECT_DIR/deploy/hikvision-kiosk.sudoers" /etc/sudoers.d/hikvision-kiosk
+install -o root -g root -m 0644 "$PROJECT_DIR/deploy/hikvision-kiosk.logrotate" /etc/logrotate.d/hikvision-kiosk
+install -o root -g root -m 0644 \
+    "$PROJECT_DIR/deploy/runtime-software-decode.env" \
+    "$PROJECT_DIR/deploy/50-hikvision-hardware-watchdog.conf" \
+    "$PROJECT_DIR/deploy/hikvision-hardware-watchdog.service" \
+    "$PROJECT_DIR/deploy/coretemp.conf" \
+    "$PROJECT_DIR/deploy/sysstat" \
+    /usr/local/share/hikvision-kiosk/stability/
 visudo -cf /etc/sudoers.d/hikvision-kiosk
 install -m 0644 "$PROJECT_DIR/README.md" /usr/local/share/doc/hikvision-kiosk/README.md
 install -m 0644 "$PROJECT_DIR/docs/SSH_MANUAL_DEPLOYMENT.md" \

@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-VERSION=1.0.1
+VERSION=1.0.3
 PACKAGE=guiyi-hikvision-kiosk
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 PROJECT_DIR=$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)
@@ -39,9 +39,11 @@ install -d "$PACKAGE_ROOT/DEBIAN" \
     "$PACKAGE_ROOT/usr/local/libexec" \
     "$PACKAGE_ROOT/usr/local/sbin" \
     "$PACKAGE_ROOT/usr/local/share/hikvision-kiosk" \
+    "$PACKAGE_ROOT/usr/local/share/hikvision-kiosk/stability" \
     "$PACKAGE_ROOT/usr/local/share/doc/hikvision-kiosk" \
     "$PACKAGE_ROOT/lib/systemd/system" \
-    "$PACKAGE_ROOT/etc/sudoers.d"
+    "$PACKAGE_ROOT/etc/sudoers.d" \
+    "$PACKAGE_ROOT/etc/logrotate.d"
 
 install -m 0755 "$BUILD_DIR/hikvision-kiosk" "$PACKAGE_ROOT/usr/local/bin/hikvision-kiosk"
 strip "$PACKAGE_ROOT/usr/local/bin/hikvision-kiosk" 2>/dev/null || true
@@ -53,8 +55,16 @@ install -m 0755 "$PROJECT_DIR/scripts/enable-kiosk-boot.sh" "$PACKAGE_ROOT/usr/l
 install -m 0755 "$PROJECT_DIR/scripts/restore-desktop.sh" "$PACKAGE_ROOT/usr/local/sbin/hikvision-kiosk-restore-desktop"
 install -m 0644 "$PROJECT_DIR/deploy/hikvision-kiosk.service" "$PACKAGE_ROOT/lib/systemd/system/"
 install -m 0440 "$PROJECT_DIR/deploy/hikvision-kiosk.sudoers" "$PACKAGE_ROOT/etc/sudoers.d/hikvision-kiosk"
+install -m 0644 "$PROJECT_DIR/deploy/hikvision-kiosk.logrotate" "$PACKAGE_ROOT/etc/logrotate.d/hikvision-kiosk"
 install -m 0644 "$PROJECT_DIR/config/config.ini.example" "$PACKAGE_ROOT/usr/local/share/hikvision-kiosk/"
 install -m 0644 "$PROJECT_DIR/deploy/fcitx5-profile" "$PACKAGE_ROOT/usr/local/share/hikvision-kiosk/"
+install -m 0644 \
+    "$PROJECT_DIR/deploy/runtime-software-decode.env" \
+    "$PROJECT_DIR/deploy/50-hikvision-hardware-watchdog.conf" \
+    "$PROJECT_DIR/deploy/hikvision-hardware-watchdog.service" \
+    "$PROJECT_DIR/deploy/coretemp.conf" \
+    "$PROJECT_DIR/deploy/sysstat" \
+    "$PACKAGE_ROOT/usr/local/share/hikvision-kiosk/stability/"
 install -m 0644 "$PROJECT_DIR/README.md" "$PROJECT_DIR/LICENSE" \
     "$PROJECT_DIR/THIRD_PARTY_NOTICES.md" "$PROJECT_DIR/CHANGELOG.md" \
     "$PACKAGE_ROOT/usr/local/share/doc/hikvision-kiosk/"
@@ -68,8 +78,8 @@ Section: video
 Priority: optional
 Architecture: $ARCH
 Maintainer: Guiyi Technology
-Depends: libc6, libstdc++6, libqt6core6t64 | libqt6core6, libqt6gui6, libqt6widgets6, libswscale7, fonts-noto-cjk, xinit, xserver-xorg-core, x11-xserver-utils, sudo
-Recommends: fcitx5, fcitx5-chinese-addons, fcitx5-frontend-qt6
+Depends: libc6, libstdc++6, libqt6core6t64 | libqt6core6, libqt6gui6, libqt6widgets6, libswscale7, fonts-noto-cjk, xinit, xserver-xorg-core, x11-xserver-utils, sudo, logrotate
+Recommends: fcitx5, fcitx5-chinese-addons, fcitx5-frontend-qt6, smartmontools, lm-sensors, sysstat, atop
 Description: Full-screen Hikvision NVR/DVR Linux kiosk client
  Preview, search, playback, export and PTZ client for a dedicated X11 kiosk.
  Vendor SDK files are not included and must be installed separately.
