@@ -64,8 +64,10 @@ ssh cctv@172.16.1.175 'sudo bash -s -- problem-175' < scripts/diagnose-reboot.sh
 - **老 Intel H55/i915 + VAAPI**：长期多路预览可能整机硬锁。缓解：复制  
   `/usr/local/share/hikvision-kiosk/stability/runtime-software-decode.env`  
   到 `/etc/hikvision-kiosk/runtime.env` 后重启服务。
+- **默认 16 画面 / 轮巡后残留解码（≤1.0.3）**：翻页只关闭界面投递、不停止 PlayM4 直播时，会逐渐叠满全部通道；再叠加 16 画面网格，老款双核机可在数小时内硬锁，随后被 `RuntimeWatchdogSec` 整机复位。1.0.4 起隐藏通道会退役解码，软件解码配置下默认布局上限为 4。
+- **同机 Grafana/Prometheus**：4 GB 内存机器上 Grafana 常占接近 1 GB，会挤占解码余量；对照机若未跑这套监控栈，不能只比 kiosk 版本。
 - **服务 WatchdogSec=15s**：界面卡死只恢复会话，不算电脑硬件重启。
-- **可选 RuntimeWatchdogSec=30s**：内核级整机复位；启用前必须确认 `/dev/watchdog0` 为 `iTCO_wdt`。
+- **可选 RuntimeWatchdogSec=30s**：内核级整机复位；启用前必须确认 `/dev/watchdog0` 为 `iTCO_wdt`。硬锁时通常看不到 `Watchdog missed` 日志（系统已无法写 journal）。
 
 ## 5. 结论怎么写
 

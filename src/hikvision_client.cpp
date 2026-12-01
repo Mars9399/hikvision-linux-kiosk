@@ -15,6 +15,7 @@ extern "C" {
 #include <QFileInfo>
 #include <QMetaObject>
 #include <QPointer>
+#include <QStringDecoder>
 #include <QTimer>
 
 #include <algorithm>
@@ -35,6 +36,37 @@ bool copyField(char (&destination)[N], const QByteArray &source)
     std::memcpy(destination, source.constData(), static_cast<size_t>(source.size()));
     destination[source.size()] = '\0';
     return true;
+}
+
+QString decodeSdkText(const BYTE *data, int maxLen)
+{
+    if (!data || maxLen <= 0) return {};
+    QByteArray bytes(reinterpret_cast<const char *>(data), maxLen);
+    const int terminator = bytes.indexOf('\0');
+    if (terminator >= 0) bytes.truncate(terminator);
+    bytes = bytes.trimmed();
+    if (bytes.isEmpty()) return {};
+
+    // Chinese NVRs usually store channel titles as GBK/GB18030. Some GBK
+    // sequences are also technically valid UTF-8 (e.g. "前台" -> "ǰ̨"), so
+    // prefer GB18030 before UTF-8.
+    const auto looksValid = [](const QString &text) {
+        return !text.isEmpty() && !text.contains(QChar::ReplacementCharacter);
+    };
+
+    QStringDecoder gb18030("GB18030");
+    if (gb18030.isValid()) {
+        const QString decoded = gb18030.decode(bytes);
+        if (looksValid(decoded)) return decoded.trimmed();
+    }
+    QStringDecoder gbk("GBK");
+    if (gbk.isValid()) {
+        const QString decoded = gbk.decode(bytes);
+        if (looksValid(decoded)) return decoded.trimmed();
+    }
+    const QString utf8 = QString::fromUtf8(bytes);
+    if (looksValid(utf8)) return utf8.trimmed();
+    return QString::fromLocal8Bit(bytes).trimmed();
 }
 
 NET_DVR_TIME toSdkTime(const QDateTime &dateTime)
@@ -591,6 +623,7 @@ bool HikvisionClient::login(const AppConfig &config, QString *error)
             deviceChannels_.push_back(digitalStart + index);
         }
     }
+    refreshChannelNames();
 
     NET_DVR_TIME deviceTime{};
     DWORD deviceTimeSize = 0;
@@ -648,10 +681,45 @@ void HikvisionClient::shutdown()
         initialized_ = false;
     }
     deviceChannels_.clear();
+    channelNames_.clear();
     deviceDateTime_ = {};
     streamKey_.clear();
     displayAspects_.clear();
     verificationPromptSent_.store(false, std::memory_order_relaxed);
+}
+
+void HikvisionClient::refreshChannelNames()
+{
+    channelNames_.clear();
+    if (userId_ < 0) return;
+
+    for (int channel : deviceChannels_) {
+        NET_DVR_PICCFG_V30 picture{};
+        DWORD returned = 0;
+        if (!NET_DVR_GetDVRConfig(userId_, NET_DVR_GET_PICCFG_V30, channel, &picture,
+                                  sizeof(picture), &returned)) {
+            qInfo() << "Channel name unavailable" << channel << "SDK error"
+                    << NET_DVR_GetLastError();
+            continue;
+        }
+        const QString name = decodeSdkText(picture.sChanName, NAME_LEN);
+        if (!name.isEmpty()) {
+            channelNames_.insert(channel, name);
+            qInfo() << "Channel title" << channel << name;
+        }
+    }
+}
+
+QString HikvisionClient::channelName(int channel) const
+{
+    return channelNames_.value(channel);
+}
+
+QString HikvisionClient::channelTitle(int channel) const
+{
+    const QString name = channelNames_.value(channel).trimmed();
+    if (name.isEmpty()) return QStringLiteral("通道 %1").arg(channel);
+    return QStringLiteral("通道 %1（%2）").arg(channel).arg(name);
 }
 
 bool HikvisionClient::startLive(int channel, quintptr windowId, int streamType, QString *error)

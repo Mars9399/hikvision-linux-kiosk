@@ -51,6 +51,8 @@ private:
     void applyLayout(int paneCount);
     void changeChannelPage(int delta);
     void rebuildPanes(const QVector<int> &channels);
+    void scheduleRetireHiddenLiveSessions();
+    static int frameIntervalForLayout(int layoutCount);
     void startAllLive();
     void startSelectedLive();
     void startSelectedPlayback();
@@ -64,6 +66,8 @@ private:
     void queueTimelineSeek(int seconds);
     void performQueuedTimelineSeek();
     void showPaneContextMenu(VideoPane *pane, const QPoint &globalPosition);
+    bool canSelectPaneChannel() const;
+    void assignPaneChannel(VideoPane *pane, int channel);
     void exportPlaybackSegment();
     void pollExportProgress();
     void refreshNextVisibleAspect();

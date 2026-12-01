@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-VERSION=1.0.3
+VERSION=1.0.6
 PACKAGE=guiyi-hikvision-kiosk
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 PROJECT_DIR=$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)

@@ -14,6 +14,7 @@ class VideoPane final : public QFrame {
 public:
     explicit VideoPane(int channel, QWidget *parent = nullptr);
     int channel() const { return channel_; }
+    void setChannel(int channel);
     WId videoWindowId() const;
     void setActive(bool active);
     void setOverlayText(const QString &text);

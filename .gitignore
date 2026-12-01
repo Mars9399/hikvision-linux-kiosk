@@ -1,5 +1,6 @@
 /build*/
 /dist/
+/diag-*/
 /config/config.ini
 /vendor/hikvision/*
 !/vendor/hikvision/README.md
