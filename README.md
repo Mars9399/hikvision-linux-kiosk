@@ -117,6 +117,7 @@ sh scripts/build-release.sh
 - systemd 在启动预热完成后监控 15 秒界面心跳；无响应时会重启完整 Xorg 会话。
 - 不可用或无信号通道只显示友好提示，不显示底层 SDK 错误。
 - 诊断日志位于 `journalctl -u hikvision-kiosk` 和配置的 SDK 日志目录。
+- 若出现“运行一段时间整机重启”，先区分服务会话恢复与真整机复位，见 [重启排查说明](docs/REBOOT_DIAGNOSIS.md)；可在目标机运行 `scripts/diagnose-reboot.sh` 采集证据。
 
 ## 许可
 
