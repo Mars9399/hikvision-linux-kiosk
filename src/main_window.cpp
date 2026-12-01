@@ -4,6 +4,9 @@
 
 #include <HCNetSDK.h>
 
+#include <algorithm>
+#include <utility>
+
 #include <QAbstractSpinBox>
 #include <QApplication>
 #include <QCloseEvent>
@@ -221,6 +224,13 @@ MainWindow::MainWindow(AppConfig config, QWidget *parent)
     : QMainWindow(parent), config_(std::move(config)), client_(this)
 {
     layoutCount_ = config_.defaultLayout;
+    // The software-decode stability profile is used on hosts where VAAPI/i915
+    // paths are unsafe. Keeping a 9/16 default grid there saturates old CPUs
+    // even before paging bugs accumulate extra decoders.
+    if (qgetenv("LIBVA_DRIVER_NAME") == QByteArrayLiteral("hikvision_software_only") &&
+        layoutCount_ > 4) {
+        layoutCount_ = 4;
+    }
     previousLayoutCount_ = layoutCount_;
     liveSingleReturnLayout_ = layoutCount_;
     channelCycleTimer_ = new QTimer(this);
@@ -717,6 +727,29 @@ void MainWindow::buildUi()
     applyLayout(layoutCount_);
 }
 
+int MainWindow::frameIntervalForLayout(int layoutCount)
+{
+    // Older Intel H55/Ironlake hosts hard-lock under sustained multi-channel
+    // software decode + RGB conversion. Keep single-pane responsive and drop
+    // the publish rate as the visible grid grows.
+    if (layoutCount <= 1) return 100;
+    if (layoutCount <= 4) return 250;
+    if (layoutCount <= 9) return 400;
+    return 500;
+}
+
+void MainWindow::scheduleRetireHiddenLiveSessions()
+{
+    if (!retiredLiveStopTimer_) return;
+    retiredLiveChannels_.clear();
+    for (VideoPane *pane : panes_) {
+        if (!pane->isVisible() && client_.isLive(pane->channel())) {
+            retiredLiveChannels_.push_back(pane->channel());
+        }
+    }
+    if (!retiredLiveChannels_.isEmpty()) retiredLiveStopTimer_->start(25);
+}
+
 void MainWindow::applyLayout(int paneCount)
 {
     if (panes_.isEmpty() || !gridLayout_) return;
@@ -728,7 +761,7 @@ void MainWindow::applyLayout(int paneCount)
     const int first = channelPage_ * layoutCount_;
     const int last = std::min(first + layoutCount_, paneTotal);
     const int columns = std::max(1, static_cast<int>(std::ceil(std::sqrt(layoutCount_))));
-    const int frameIntervalMs = layoutCount_ == 1 ? 100 : 200;
+    const int frameIntervalMs = frameIntervalForLayout(layoutCount_);
 
     for (int i = 0; i < panes_.size(); ++i) {
         VideoPane *pane = panes_.at(i);
@@ -744,6 +777,11 @@ void MainWindow::applyLayout(int paneCount)
         pane->setRenderingVisible(true);
         client_.setFramePublishing(pane->channel(), true, frameIntervalMs);
     }
+
+    // Page/layout changes used to leave hidden live PlayM4 sessions running.
+    // On weak CPUs that gradually accumulated all recorder channels and led to
+    // hard freezes recovered only by the hardware watchdog reboot.
+    if (!playbackMode_) scheduleRetireHiddenLiveSessions();
 
     if (activeIndex_ < first || activeIndex_ >= last) selectPane(panes_.at(first));
     if (pageLabel_) {
@@ -1285,7 +1323,7 @@ void MainWindow::startAllLive()
         return;
     }
     int active = 0;
-    const int frameIntervalMs = layoutCount_ == 1 ? 100 : 200;
+    const int frameIntervalMs = frameIntervalForLayout(layoutCount_);
     const int liveStreamType = liveSingleMode_ && singleViewStreamType_ >= 0
         ? singleViewStreamType_ : config_.streamType;
     for (VideoPane *pane : panes_) {
@@ -1339,7 +1377,7 @@ void MainWindow::startSelectedLive()
             QStringLiteral("通道 %1 不可用或无信号").arg(pane->channel()));
     } else {
         client_.setFramePublishing(pane->channel(), true,
-                                   layoutCount_ == 1 ? 100 : 200);
+                                   frameIntervalForLayout(layoutCount_));
         pane->setOverlayText({});
         statusLabel_->setText(QStringLiteral("通道 %1 正在实时预览").arg(pane->channel()));
     }
@@ -1417,16 +1455,9 @@ void MainWindow::enterPlaybackMode(VideoPane *pane)
     }
     channelPage_ = activeIndex_;
     applyLayout(1);
-    // Retire hidden live sessions gradually after the single playback pane is
-    // visible. Stopping all channels synchronously here caused multi-second
-    // UI stalls on recorders with many channels.
-    retiredLiveChannels_.clear();
-    for (VideoPane *other : panes_) {
-        if (other != pane && client_.isLive(other->channel())) {
-            retiredLiveChannels_.push_back(other->channel());
-        }
-    }
-    if (!retiredLiveChannels_.isEmpty()) retiredLiveStopTimer_->start(25);
+    // applyLayout skips retirement while playbackMode_ is already true, so
+    // explicitly drain the other live sessions after the single pane is shown.
+    scheduleRetireHiddenLiveSessions();
 }
 
 void MainWindow::leavePlaybackMode()
@@ -1573,6 +1604,38 @@ void MainWindow::performQueuedTimelineSeek()
     if (!playbackSliderPressed_ && pendingSeekSeconds_ < 0) timelineSeekTimer_->stop();
 }
 
+bool MainWindow::canSelectPaneChannel() const
+{
+    return !playbackMode_
+        && channelCycleTimer_
+        && !channelCycleTimer_->isActive()
+        && panes_.size() > layoutCount_;
+}
+
+void MainWindow::assignPaneChannel(VideoPane *pane, int channel)
+{
+    if (!pane || !canSelectPaneChannel() || pane->channel() == channel) return;
+
+    const int from = panes_.indexOf(pane);
+    int to = -1;
+    for (int i = 0; i < panes_.size(); ++i) {
+        if (panes_.at(i)->channel() == channel) {
+            to = i;
+            break;
+        }
+    }
+    if (from < 0 || to < 0 || from == to) return;
+
+    // Swap pane slots so the clicked grid cell shows the chosen channel while
+    // the displaced channel moves to the other pane's page/slot.
+    std::swap(panes_[from], panes_[to]);
+    activeIndex_ = from;
+    if (liveSingleMode_ && layoutCount_ == 1) channelPage_ = from;
+    selectPane(panes_.at(from));
+    applyLayout(layoutCount_);
+    statusLabel_->setText(QStringLiteral("画面已切换为%1").arg(client_.channelTitle(channel)));
+}
+
 void MainWindow::showPaneContextMenu(VideoPane *pane, const QPoint &globalPosition)
 {
     if (!pane) return;
@@ -1581,6 +1644,23 @@ void MainWindow::showPaneContextMenu(VideoPane *pane, const QPoint &globalPositi
     QAction *live = menu.addAction(QStringLiteral("实时预览"));
     QAction *singleView = menu.addAction(layoutCount_ == 1 && liveSingleMode_
         ? QStringLiteral("返回多画面") : QStringLiteral("切换为单画面"));
+
+    QVector<QPair<QAction *, int>> channelActions;
+    if (canSelectPaneChannel()) {
+        QMenu *channelMenu = menu.addMenu(QStringLiteral("选择通道"));
+        QVector<int> channels;
+        channels.reserve(panes_.size());
+        for (VideoPane *candidate : panes_) channels.push_back(candidate->channel());
+        std::sort(channels.begin(), channels.end());
+        for (int channel : channels) {
+            QAction *action = channelMenu->addAction(client_.channelTitle(channel));
+            action->setCheckable(true);
+            action->setChecked(channel == pane->channel());
+            action->setEnabled(channel != pane->channel());
+            channelActions.push_back({action, channel});
+        }
+    }
+
     QMenu *recent = menu.addMenu(QStringLiteral("回放最近时间"));
     QVector<QPair<QAction *, int>> recentActions;
     const QVector<QPair<QString, int>> recentRanges = {
@@ -1639,6 +1719,12 @@ void MainWindow::showPaneContextMenu(VideoPane *pane, const QPoint &globalPositi
         const int comboIndex = playbackSpeedCombo_->findData(chosen->data());
         if (comboIndex >= 0) playbackSpeedCombo_->setCurrentIndex(comboIndex);
     } else {
+        for (const auto &channelAction : channelActions) {
+            if (chosen == channelAction.first) {
+                assignPaneChannel(pane, channelAction.second);
+                return;
+            }
+        }
         for (const auto &range : recentActions) {
             if (chosen == range.first) {
                 startQuickPlayback(range.second);

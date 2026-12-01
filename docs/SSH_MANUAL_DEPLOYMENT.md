@@ -1,6 +1,6 @@
 # SSH 手工部署指南
 
-本文说明如何通过 SSH 将海康录像机 Linux 监控终端部署到一台全新的 x86_64 Ubuntu 电脑。示例以 Ubuntu 24.04 LTS、程序 1.0.3 和专用 Xorg kiosk 为基准。
+本文说明如何通过 SSH 将海康录像机 Linux 监控终端部署到一台全新的 x86_64 Ubuntu 电脑。示例以 Ubuntu 24.04 LTS、程序 1.0.6 和专用 Xorg kiosk 为基准。
 
 ## 1. 部署原则
 
@@ -43,7 +43,7 @@ lspci -nn | grep -Ei 'vga|3d|display'
 
 需要准备：
 
-1. `guiyi-hikvision-kiosk_1.0.3_amd64.deb`；
+1. `guiyi-hikvision-kiosk_1.0.6_amd64.deb`；
 2. 官方 x86_64 Linux HCNetSDK 解压目录；
 3. 官方 x86_64 Linux SADP SDK 解压目录。
 
@@ -71,7 +71,7 @@ sudo sh scripts/install-vendor-sdk.sh \
   --sdk-dir /path/to/HCNetSDK \
   --sadp-dir /path/to/SADP
 sh scripts/build-release.sh
-sha256sum dist/guiyi-hikvision-kiosk_1.0.3_amd64.deb
+sha256sum dist/guiyi-hikvision-kiosk_1.0.6_amd64.deb
 ```
 
 构建完成后，`dist/` 中的 Debian 包不含厂商 SDK。
@@ -87,7 +87,7 @@ ssh cctv@172.16.1.178 'mkdir -p /home/cctv/deploy/vendor'
 从管理电脑上传程序和已经解压的官方 SDK：
 
 ```sh
-scp guiyi-hikvision-kiosk_1.0.3_amd64.deb \
+scp guiyi-hikvision-kiosk_1.0.6_amd64.deb \
   cctv@172.16.1.178:/home/cctv/deploy/
 scp -r /path/to/HCNetSDK \
   cctv@172.16.1.178:/home/cctv/deploy/vendor/HCNetSDK
@@ -106,7 +106,7 @@ ssh cctv@172.16.1.178
 cd /home/cctv/deploy
 sudo apt update
 sudo apt install -y --no-install-recommends \
-  ./guiyi-hikvision-kiosk_1.0.3_amd64.deb \
+  ./guiyi-hikvision-kiosk_1.0.6_amd64.deb \
   fcitx5 fcitx5-chinese-addons fcitx5-frontend-qt6 \
   fonts-noto-cjk \
   xserver-xorg-legacy xserver-xorg-input-libinput xfonts-base
@@ -155,7 +155,7 @@ ldd /opt/hikvision/sdk/lib/libPlayCtrl.so | grep 'not found' || true
 QT_QPA_PLATFORM=offscreen /usr/local/bin/hikvision-kiosk --version
 ```
 
-三条 `ldd` 命令不应输出 `not found`，版本应为 `1.0.3`。无显示器环境执行版本命令时，厂商播放库可能输出显卡或 X11 探测警告，这不等于 kiosk 实际启动失败。
+三条 `ldd` 命令不应输出 `not found`，版本应为 `1.0.6`。无显示器环境执行版本命令时，厂商播放库可能输出显卡或 X11 探测警告，这不等于 kiosk 实际启动失败。
 
 ## 7. 配置录像机与界面
 
@@ -360,7 +360,7 @@ free -h
 确认运行稳定后，删除目标机器上的上传副本和 SDK 解压临时目录：
 
 ```sh
-rm -f /home/cctv/deploy/guiyi-hikvision-kiosk_1.0.3_amd64.deb
+rm -f /home/cctv/deploy/guiyi-hikvision-kiosk_1.0.6_amd64.deb
 rm -rf /home/cctv/deploy/vendor
 sudo apt-get clean
 ```
@@ -374,7 +374,7 @@ sudo apt-get clean
 - SSH ED25519 指纹：`SHA256:NWq8vCv32bb1z72A3Sb/lBX25ih5UoDroqtlMx+gBeI`；
 - 系统：Ubuntu 24.04.4 LTS x86_64；
 - 硬件：4 核、约 4 GB 内存、Intel H55 集成显卡；
-- 程序：`guiyi-hikvision-kiosk 1.0.3 amd64`；
+- 程序：`guiyi-hikvision-kiosk 1.0.6 amd64`；
 - 中文字体：Noto Sans CJK SC；
 - 中文输入法：Fcitx 5 拼音，`Ctrl+Space` 切换；
 - 开机目标：`multi-user.target`；

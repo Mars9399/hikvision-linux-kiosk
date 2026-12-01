@@ -62,6 +62,14 @@ VideoPane::VideoPane(int channel, QWidget *parent)
     overlay_->raise();
 }
 
+void VideoPane::setChannel(int channel)
+{
+    if (channel_ == channel) return;
+    channel_ = channel;
+    clearVideoFrame();
+    setOverlayText(QStringLiteral("通道 %1\n等待连接").arg(channel_));
+}
+
 bool VideoPane::eventFilter(QObject *watched, QEvent *event)
 {
     if (watched == surface_ && event->type() == QEvent::MouseButtonPress) {

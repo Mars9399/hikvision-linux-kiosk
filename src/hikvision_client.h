@@ -46,6 +46,8 @@ public:
     bool isLoggedIn() const { return userId_ >= 0; }
     bool isLive(int channel) const;
     QVector<int> deviceChannels() const { return deviceChannels_; }
+    QString channelName(int channel) const;
+    QString channelTitle(int channel) const;
     QDateTime deviceDateTime() const { return deviceDateTime_; }
     QDateTime currentDeviceDateTime(QString *error = nullptr);
     static QString errorText(unsigned long code);
@@ -67,10 +69,12 @@ private:
     static void exceptionCallback(quint32 type, qint32 userId, qint32 handle, void *user);
     QString lastError(const QString &operation) const;
     Session &session(int channel);
+    void refreshChannelNames();
 
     qint32 userId_ = -1;
     bool initialized_ = false;
     QVector<int> deviceChannels_;
+    QHash<int, QString> channelNames_;
     QDateTime deviceDateTime_;
     QByteArray streamKey_;
     std::atomic<bool> verificationPromptSent_{false};

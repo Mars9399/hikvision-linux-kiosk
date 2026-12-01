@@ -2,7 +2,7 @@
 
 面向 x86_64 专用监控电脑的全屏客户端，可连接海康威视 NVR/DVR，完成实时预览、录像机端回放和常用操作。程序不在本机录像，可由 systemd 在 Linux 核心启动后直接进入监控界面，无需桌面环境。
 
-> 当前版本：1.0.3。推荐部署在 Ubuntu 24.04 LTS x86_64 + Xorg。本项目不是海康威视官方产品。
+> 当前版本：1.0.6。推荐部署在 Ubuntu 24.04 LTS x86_64 + Xorg。本项目不是海康威视官方产品。
 
 项目地址：[github.com/Mars9399/hikvision-linux-kiosk](https://github.com/Mars9399/hikvision-linux-kiosk)
 
@@ -11,7 +11,7 @@
 ## 功能
 
 - SADP 局域网设备搜索，支持 IP、用户名、密码及码流验证码。
-- 1/4/9/16 画面、自适应比例、双击单画面、分组和可选轮巡。
+- 1/4/9/16 画面、自适应比例、双击单画面、分组和可选轮巡；非全通道且未轮巡时可右键为画面指定通道。
 - 单画面可在高清主码流与流畅子码流之间切换，返回多画面后自动恢复默认码流。
 - 实时预览只显示录像机码流，不在客户端保存录像；每通道只保留最新待显示帧。
 - 按录像机时间回放，支持时间线点击/拖动、步进、暂停、继续及官方 0.25×–8×倍速。
@@ -33,7 +33,7 @@
 ## Debian/Ubuntu 安装
 
 ```sh
-sudo apt install ./guiyi-hikvision-kiosk_1.0.3_amd64.deb fonts-noto-cjk
+sudo apt install ./guiyi-hikvision-kiosk_1.0.6_amd64.deb fonts-noto-cjk
 sudo hikvision-kiosk-install-sdk \
   --sdk-dir /path/to/extracted/HCNetSDK \
   --sadp-dir /path/to/extracted/SADP
@@ -113,10 +113,12 @@ sh scripts/build-release.sh
 - 设备密码和验证码应只保存在 `/etc/hikvision-kiosk/secret.env`，权限为 `0600`。
 - 导出的是录像机原始 PS 录像，不代表在终端持续录像。
 - 多画面建议使用子码流；双击进入单画面后可按需切换高清主码流。
-- 多画面约 5 FPS、单画面和回放约 10 FPS；过期界面帧会被丢弃，不影响录像机原始码流。
+- 单画面约 10 FPS；4/9/16 画面分别约 4 / 2.5 / 2 FPS；过期界面帧会被丢弃，不影响录像机原始码流。
+- 翻页后会停止不可见通道解码；启用软件解码配置时默认布局不超过 4 画面。
 - systemd 在启动预热完成后监控 15 秒界面心跳；无响应时会重启完整 Xorg 会话。
 - 不可用或无信号通道只显示友好提示，不显示底层 SDK 错误。
 - 诊断日志位于 `journalctl -u hikvision-kiosk` 和配置的 SDK 日志目录。
+- 若出现“运行一段时间整机重启”，先区分服务会话恢复与真整机复位，见 [重启排查说明](docs/REBOOT_DIAGNOSIS.md)；可在目标机运行 `scripts/diagnose-reboot.sh` 采集证据。
 
 ## 许可
 
